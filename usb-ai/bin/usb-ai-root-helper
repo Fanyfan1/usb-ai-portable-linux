@@ -1,0 +1,213 @@
+#!/usr/bin/python3
+"""Узкий root-хелпер для /opt/usb-ai (единственное, что разрешено в sudoers).
+
+Подкоманды (строго проверяются, никакого произвольного shell):
+  power-profile <power-saver|balanced|performance>  — PPD / cpufreq governor / маркер предпочтения
+  firmware-check                                    — чтение dmesg от root, поиск ошибок прошивок
+  restart-orchestrator                              — systemctl restart usb-ai-orchestrator.service
+Печатает одну JSON-строку в stdout.
+"""
+from __future__ import annotations
+
+import glob
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+
+RUN_DIR = Path("/run/usb-ai")
+FIRMWARE_FILE = RUN_DIR / "firmware_issues.json"
+POWER_STATE_FILE = RUN_DIR / "power_profile.json"
+ALLOWED_MODES = ("power-saver", "balanced", "performance")
+
+FIRMWARE_PATTERNS = [
+    re.compile(r"failed to load firmware", re.I),
+    re.compile(r"Direct firmware load for .* failed", re.I),
+    re.compile(r"firmware: failed to load", re.I),
+    re.compile(r"firmware.*not found", re.I),
+    re.compile(r"loading firmware.*failed", re.I),
+    re.compile(r"firmware_class:.*(error|fail)", re.I),
+]
+
+
+def now_iso() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def emit(obj: dict, rc: int = 0) -> int:
+    print(json.dumps(obj, ensure_ascii=False), flush=True)
+    return rc
+
+
+def ensure_run_dir() -> None:
+    RUN_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(RUN_DIR, 0o755)
+    except OSError:
+        pass
+    # владелец — user, чтобы агент мог писать логи
+    try:
+        import pwd
+        pw = pwd.getpwnam("user")
+        os.chown(RUN_DIR, pw.pw_uid, pw.pw_gid)
+    except Exception:
+        pass
+
+
+def run(cmd: list[str], timeout: float = 15.0) -> tuple[int, str, str]:
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return p.returncode, (p.stdout or "").strip(), (p.stderr or "").strip()
+    except FileNotFoundError:
+        return 127, "", f"not found: {cmd[0]}"
+    except subprocess.TimeoutExpired:
+        return 124, "", "timeout"
+    except Exception as exc:
+        return -1, "", str(exc)
+
+
+def cmd_power_profile(mode: str) -> int:
+    if mode not in ALLOWED_MODES:
+        return emit({"ok": False, "requested": mode, "error": f"mode must be one of {ALLOWED_MODES}"}, 2)
+    ensure_run_dir()
+    details: list[str] = []
+    backend = None
+    effective = mode
+
+    # 1) power-profiles-daemon
+    ppd = shutil.which("powerprofilesctl") or "/usr/bin/powerprofilesctl"
+    if os.path.exists(ppd):
+        rc, out, err = run([ppd, "set", mode], timeout=10)
+        details.append(f"powerprofilesctl set {mode}: rc={rc} out={out[:200]} err={err[:200]}")
+        if rc == 0:
+            backend = "power-profiles-daemon"
+    else:
+        details.append("powerprofilesctl не установлен")
+
+    # 2) cpufreq governor
+    if backend is None:
+        gov_map = {"power-saver": ["powersave"], "balanced": ["schedutil", "ondemand", "conservative", "powersave"],
+                   "performance": ["performance"]}
+        cpus = sorted(glob.glob("/sys/devices/system/cpu/cpu*/cpufreq/scaling_governor"))
+        written = 0
+        for cpu_path in cpus:
+            avail_path = Path(cpu_path).parent / "scaling_available_governors"
+            avail = []
+            try:
+                avail = avail_path.read_text().split()
+            except OSError:
+                pass
+            chosen = None
+            for cand in gov_map[mode]:
+                if not avail or cand in avail:
+                    chosen = cand
+                    break
+            if chosen:
+                try:
+                    Path(cpu_path).write_text(chosen)
+                    written += 1
+                except OSError as exc:
+                    details.append(f"cpufreq {cpu_path}: {exc}")
+        if written:
+            backend = "cpufreq-governor"
+            details.append(f"governor записан для {written} CPU")
+        else:
+            details.append("cpufreq-регуляторы недоступны (типично для ВМ или десктопа без cpufreq)")
+
+    # 3) маркер предпочтения (всегда фиксируем выбор)
+    try:
+        data = {
+            "requested": mode,
+            "effective": effective,
+            "backend": backend or "preference-marker",
+            "details": "; ".join(details)[-800:],
+            "updated_at": now_iso(),
+        }
+        tmp = RUN_DIR / ".power_profile.json.tmp"
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, POWER_STATE_FILE)
+    except OSError as exc:
+        details.append(f"не удалось сохранить маркер: {exc}")
+
+    note = ""
+    if backend is None:
+        note = ("Аппаратные регуляторы питания в этой среде недоступны; "
+                "выбор сохранён как предпочтение системы (power_profile.json).")
+    return emit({
+        "ok": True,
+        "requested": mode,
+        "effective": effective,
+        "backend": backend or "preference-marker",
+        "details": "; ".join(details)[-800:],
+        "note": note,
+    })
+
+
+def parse_firmware(text: str) -> list[str]:
+    issues: list[str] = []
+    seen: set[str] = set()
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        if any(p.search(line) for p in FIRMWARE_PATTERNS) and line not in seen:
+            seen.add(line)
+            issues.append(line)
+        if len(issues) >= 50:
+            break
+    return issues
+
+
+def cmd_firmware_check() -> int:
+    ensure_run_dir()
+    rc, out, err = run(["dmesg"], timeout=8)
+    source = "dmesg"
+    if rc != 0:
+        source = "journalctl -k -b"
+        rc, out, err = run(["journalctl", "-k", "-b", "--no-pager", "-q"], timeout=10)
+    if rc != 0:
+        return emit({"ok": False, "source": source, "error": (err or out)[:300], "count": 0, "missing": []}, 1)
+    issues = parse_firmware(out)
+    try:
+        data = {"collected_at": now_iso(), "source": source, "count": len(issues), "entries": issues}
+        tmp = RUN_DIR / ".firmware_issues.json.tmp"
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, FIRMWARE_FILE)
+    except OSError:
+        pass
+    return emit({"ok": True, "source": source, "count": len(issues), "missing": issues})
+
+
+def cmd_restart_orchestrator() -> int:
+    rc, out, err = run(["systemctl", "restart", "usb-ai-orchestrator.service"], timeout=40)
+    return emit({"ok": rc == 0, "returncode": rc, "stdout": out[-300:], "stderr": err[-300:]}, 0 if rc == 0 else 1)
+
+
+def main() -> int:
+    if len(sys.argv) < 2:
+        return emit({"ok": False, "error": "usage: usb-ai-root-helper <power-profile|firmware-check|restart-orchestrator>"}, 2)
+    cmd = sys.argv[1]
+    if cmd == "power-profile":
+        if len(sys.argv) != 3:
+            return emit({"ok": False, "error": "usage: power-profile <mode>"}, 2)
+        return cmd_power_profile(sys.argv[2])
+    if cmd == "firmware-check":
+        if len(sys.argv) != 2:
+            return emit({"ok": False, "error": "firmware-check takes no args"}, 2)
+        return cmd_firmware_check()
+    if cmd == "restart-orchestrator":
+        if len(sys.argv) != 2:
+            return emit({"ok": False, "error": "restart-orchestrator takes no args"}, 2)
+        return cmd_restart_orchestrator()
+    return emit({"ok": False, "error": f"unknown command: {cmd}"}, 2)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

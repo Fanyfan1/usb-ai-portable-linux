@@ -1,0 +1,15 @@
+[Unit]
+Description=USB AI Orchestrator (hardware profiler + llama-server)
+After=local-fs.target
+Before=usb-ai-assistant.service
+
+[Service]
+Type=simple
+ExecStart=/opt/usb-ai/venv/bin/python -u /opt/usb-ai/orchestrator.py
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

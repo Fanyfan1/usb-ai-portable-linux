@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=ИИ-Помощник
+Name[en]=AI Assistant
+Comment=Локальный ИИ-помощник: чат и лог адаптации системы (Агент №1)
+Exec=firefox-esr http://127.0.0.1:8501
+Icon=applications-internet
+Terminal=false
+Categories=Utility;Network;
+StartupNotify=true

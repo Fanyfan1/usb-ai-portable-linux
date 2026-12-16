@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=USB AI Sysadmin Agent
+Name[ru]=USB AI Агент №2 (Системный адаптер)
+Comment=Адаптация XFCE под текущее железо (Агент №2)
+Exec=/opt/usb-ai/venv/bin/python /opt/usb-ai/agent_sysadmin.py
+Terminal=false
+Hidden=false
+NoDisplay=false
+X-GNOME-Autostart-enabled=true
+StartupNotify=false

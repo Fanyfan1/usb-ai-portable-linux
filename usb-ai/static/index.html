@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>USB AI · Мультиагентный помощник</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --bg2: #111832;
+    --card: #151d3a;
+    --card2: #1b2547;
+    --line: #2a3765;
+    --text: #e8edff;
+    --muted: #97a6d1;
+    --accent: #6ea8fe;
+    --accent2: #8b5cf6;
+    --ok: #34d399;
+    --warn: #fbbf24;
+    --err: #f87171;
+    --user: #2a4a8f;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; min-height: 100%; }
+  body {
+    background: radial-gradient(1200px 700px at 15% -10%, #1c2a63 0%, transparent 55%),
+                radial-gradient(900px 600px at 110% 10%, #3b1d6e 0%, transparent 50%),
+                var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", "DejaVu Sans", "Liberation Sans", system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  .app { max-width: 1100px; margin: 0 auto; padding: 22px 18px 48px; }
+  header { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .logo {
+    width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center;
+    font-weight: 800; font-size: 20px; letter-spacing: .5px; color: #fff;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    box-shadow: 0 10px 30px rgba(110,168,254,.35);
+  }
+  h1 { margin: 0; font-size: 22px; line-height: 1.2; font-weight: 700; }
+  .sub { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+    background: var(--card2); border: 1px solid var(--line); color: var(--text);
+  }
+  .badge.ok { color: #062b1e; background: var(--ok); border-color: transparent; }
+  .badge.warn { color: #3a2700; background: var(--warn); border-color: transparent; }
+  .badge.err { color: #3a0b0b; background: var(--err); border-color: transparent; }
+  .badge.blue { color: #06214d; background: var(--accent); border-color: transparent; }
+  .tabs { display: flex; gap: 8px; margin: 18px 0 14px; border-bottom: 1px solid var(--line); padding-bottom: 0; }
+  .tab {
+    appearance: none; border: 0; background: transparent; color: var(--muted);
+    padding: 10px 16px; font-size: 15px; font-weight: 600; cursor: pointer;
+    border-bottom: 3px solid transparent; border-radius: 10px 10px 0 0;
+  }
+  .tab:hover { color: var(--text); background: rgba(255,255,255,.04); }
+  .tab.active { color: var(--text); border-bottom-color: var(--accent); background: rgba(110,168,254,.10); }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .card {
+    background: linear-gradient(180deg, var(--card), var(--card2));
+    border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px;
+    box-shadow: 0 8px 26px rgba(0,0,0,.22);
+  }
+  .banner {
+    border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; font-size: 13.5px;
+    background: rgba(251,191,36,.12); border: 1px solid rgba(251,191,36,.45); color: #ffe9b0;
+  }
+  .banner.info { background: rgba(110,168,254,.12); border-color: rgba(110,168,254,.45); color: #d6e6ff; }
+  .hidden { display: none !important; }
+  .messages {
+    min-height: 330px; max-height: 58vh; overflow-y: auto; padding: 14px;
+    background: rgba(6,10,25,.45); border: 1px solid var(--line); border-radius: var(--radius);
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .msg { max-width: 88%; padding: 10px 13px; border-radius: 14px; white-space: pre-wrap; word-break: break-word; }
+  .msg.user { align-self: flex-end; background: var(--user); border-bottom-right-radius: 4px; }
+  .msg.assistant { align-self: flex-start; background: #182444; border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+  .msg.pending { opacity: .7; font-style: italic; }
+  .msg details { margin-top: 8px; font-size: 12.5px; color: var(--muted); }
+  .msg details pre { white-space: pre-wrap; word-break: break-word; background: rgba(0,0,0,.3); padding: 8px; border-radius: 8px; max-height: 220px; overflow: auto; }
+  .quick { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
+  .chip {
+    border: 1px solid var(--line); background: var(--card); color: var(--text);
+    border-radius: 999px; padding: 5px 12px; font-size: 12.5px; cursor: pointer;
+  }
+  .chip:hover { border-color: var(--accent); color: #fff; }
+  .composer { display: flex; gap: 10px; margin-top: 10px; align-items: flex-end; }
+  textarea, input[type=text], input[type=password] {
+    width: 100%; background: rgba(6,10,25,.55); color: var(--text);
+    border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px;
+    font: inherit; outline: none;
+  }
+  textarea:focus, input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(110,168,254,.18); }
+  textarea { resize: vertical; min-height: 46px; max-height: 180px; }
+  button[type=submit], .btn {
+    appearance: none; border: 0; cursor: pointer; font: inherit; font-weight: 700;
+    color: #06142e; background: linear-gradient(135deg, #8fc0ff, #a78bfa);
+    padding: 11px 18px; border-radius: 12px; white-space: nowrap;
+  }
+  button[type=submit]:disabled { opacity: .55; cursor: default; }
+  .btn-ghost {
+    appearance: none; border: 1px solid var(--line); background: var(--card); color: var(--text);
+    border-radius: 10px; padding: 7px 13px; cursor: pointer; font: inherit; font-size: 13px;
+  }
+  .btn-ghost:hover { border-color: var(--accent); }
+  .cloud-box {
+    margin-top: 12px; border: 1px dashed rgba(251,191,36,.55);
+    background: rgba(251,191,36,.07); border-radius: 14px; padding: 10px 14px;
+  }
+  .cloud-box summary { cursor: pointer; color: #ffe9b0; font-weight: 600; }
+  .cloud-grid { display: grid; grid-template-columns: 1.2fr 1fr 0.8fr; gap: 10px; margin-top: 10px; }
+  .cloud-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  .hint { color: var(--muted); font-size: 12.5px; margin: 8px 0 0; }
+  .section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0 12px; }
+  .section-head h2 { margin: 0; font-size: 19px; }
+  .report-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 14px; }
+  .col-12 { grid-column: span 12; }
+  .col-6 { grid-column: span 6; }
+  .col-4 { grid-column: span 4; }
+  .col-8 { grid-column: span 8; }
+  .report-grid h3 { margin: 0 0 10px; font-size: 15px; color: #cfe0ff; letter-spacing: .2px; }
+  .kv { display: grid; grid-template-columns: 150px 1fr; gap: 6px 12px; font-size: 13.5px; }
+  .kv .k { color: var(--muted); }
+  .kv .v { word-break: break-word; }
+  .mono { font-family: "Cascadia Mono", "DejaVu Sans Mono", Consolas, monospace; font-size: 12.5px; }
+  .steps { display: flex; flex-direction: column; gap: 10px; }
+  .step {
+    border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px;
+    background: rgba(8,13,32,.45);
+  }
+  .step-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .step-num {
+    width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+    background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; font-weight: 800; font-size: 12.5px;
+  }
+  .tag { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; font-weight: 700; }
+  .tag.llm { background: rgba(139,92,246,.25); color: #d8c7ff; border: 1px solid rgba(139,92,246,.55); }
+  .tag.rules { background: rgba(110,168,254,.18); color: #cfe0ff; border: 1px solid rgba(110,168,254,.45); }
+  .tag.ok { background: rgba(52,211,153,.16); color: #a7f3d0; border: 1px solid rgba(52,211,153,.45); }
+  .tag.fail { background: rgba(248,113,113,.16); color: #fecaca; border: 1px solid rgba(248,113,113,.45); }
+  .tool-name { font-weight: 700; color: #9fc4ff; }
+  .step .reason { margin: 4px 0 6px; }
+  .step details { margin-top: 6px; font-size: 12.5px; color: var(--muted); }
+  .step pre, .raw pre {
+    white-space: pre-wrap; word-break: break-word; background: rgba(0,0,0,.3);
+    padding: 9px; border-radius: 9px; max-height: 240px; overflow: auto; margin: 6px 0 0;
+    font-family: "Cascadia Mono", "DejaVu Sans Mono", Consolas, monospace; font-size: 12px;
+  }
+  .empty { color: var(--muted); padding: 14px; text-align: center; }
+  .flow { color: var(--muted); font-size: 12.5px; }
+  footer { margin-top: 18px; color: var(--muted); font-size: 12px; text-align: center; }
+  @media (max-width: 820px) {
+    .col-6, .col-4, .col-8 { grid-column: span 12; }
+    .cloud-grid { grid-template-columns: 1fr; }
+    .kv { grid-template-columns: 120px 1fr; }
+    .msg { max-width: 96%; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <div class="logo">AI</div>
+      <div>
+        <h1>USB AI · Мультиагентный помощник</h1>
+        <p class="sub">Агент №1 (чат) + Агент №2 (адаптация системы) · работает офлайн на флешке</p>
+      </div>
+    </div>
+    <div class="badges" id="statusBadges">
+      <span class="badge">Загрузка статуса…</span>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="chat">Чат с помощником</button>
+    <button class="tab" data-tab="report">Лог Агента №2 · Explainability</button>
+  </nav>
+
+  <main>
+    <section id="tab-chat" class="panel active">
+      <div id="llmBanner" class="banner hidden"></div>
+      <div id="chatMessages" class="messages"></div>
+      <div class="quick" id="quickPrompts">
+        <button class="chip" data-q="Привет! Какое у меня железо и какой режим ИИ выбран?">Что у меня за железо и режим ИИ?</button>
+        <button class="chip" data-q="Как подключить Wi-Fi?">Как подключить Wi-Fi?</button>
+        <button class="chip" data-q="Как настроить VPN?">Как настроить VPN?</button>
+        <button class="chip" data-q="Найди мои документы в /home/user">Найти мои документы</button>
+      </div>
+      <form id="chatForm" class="composer" autocomplete="off">
+        <textarea id="chatInput" rows="2" placeholder="Напишите сообщение… (Enter — отправить, Shift+Enter — новая строка)"></textarea>
+        <button type="submit" id="sendBtn">Отправить</button>
+      </form>
+      <div id="chatStatus" class="hint"></div>
+
+      <details id="cloudBox" class="cloud-box hidden">
+        <summary>Облачный API-ключ (нужен только в режиме fallback_rules без локальной LLM)</summary>
+        <div class="cloud-grid">
+          <label>API-ключ<input type="password" id="cloudKey" placeholder="sk-..." autocomplete="off"></label>
+          <label>Base URL<input type="text" id="cloudBase" placeholder="https://api.openai.com/v1" autocomplete="off"></label>
+          <label>Модель<input type="text" id="cloudModel" placeholder="gpt-4o-mini" autocomplete="off"></label>
+        </div>
+        <p class="hint">Ключ не хранится на диске: он передаётся только в запросе на локальный backend (127.0.0.1:8501) и оттуда — в выбранный облачный API. Без ключа помощник честно сообщит, что локальная LLM не запущена.</p>
+      </details>
+    </section>
+
+    <section id="tab-report" class="panel">
+      <div class="section-head">
+        <h2>Агент №2 — Системный адаптер · Explainability</h2>
+        <button id="refreshReport" class="btn-ghost">Обновить</button>
+      </div>
+      <div id="reportContent" class="report-grid">
+        <div class="card col-12 empty">Загрузка отчёта…</div>
+      </div>
+    </section>
+  </main>
+
+  <footer>USB AI Module · /opt/usb-ai · данные: /run/sysadmin_report.json · без Docker, Python 3 + llama.cpp</footer>
+</div>
+
+<script>
+const state = { status: null, report: null, busy: false };
+const $ = (id) => document.getElementById(id);
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function pretty(obj) {
+  try { return JSON.stringify(obj, null, 2); } catch (e) { return String(obj); }
+}
+function isOk(res) {
+  if (!res || typeof res !== 'object') return false;
+  if (typeof res.ok === 'boolean') return res.ok;
+  return true;
+}
+
+async function getJSON(url, opts) {
+  const r = await fetch(url, opts);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return await r.json();
+}
+
+function renderStatus(st) {
+  state.status = st;
+  const badges = [];
+  const modeBadge = st.mode === 'llm_local'
+    ? '<span class="badge blue">LLM: локальная</span>'
+    : '<span class="badge warn">Режим: fallback_rules</span>';
+  badges.push(modeBadge);
+  if (st.ram_mb != null) badges.push(`<span class="badge">ОЗУ ${esc(st.ram_mb)} МБ</span>`);
+  if (st.model) badges.push(`<span class="badge">${esc(st.model)}${st.model_class ? ' · ' + esc(st.model_class) : ''}</span>`);
+  badges.push(st.llm_available
+    ? '<span class="badge ok">llama-server: online</span>'
+    : `<span class="badge err">llama-server: offline</span>`);
+  $('statusBadges').innerHTML = badges.join('');
+
+  const banner = $('llmBanner');
+  const cloud = $('cloudBox');
+  if (st.llm_available) {
+    banner.className = 'banner info';
+    banner.innerHTML = `Локальная модель <b>${esc(st.model || 'Qwen2.5')}</b> запущена (${esc(st.mode_label || 'llm_local')}, контекст ${esc(st.context_size || 4096)}). Отвечаю офлайн, без интернета.`;
+    banner.classList.remove('hidden');
+    cloud.classList.add('hidden');
+  } else {
+    banner.className = 'banner';
+    const reason = (st.server && st.server.detail) ? ` · ${st.server.detail}` : '';
+    banner.innerHTML = `Локальная LLM не запущена: режим <b>${esc(st.mode || 'fallback_rules')}</b>, ОЗУ ${esc(st.ram_mb ?? '?')} МБ${esc(reason)}. Чат честно сообщит об этом и предложит поле для облачного API-ключа.`;
+    banner.classList.remove('hidden');
+    cloud.classList.remove('hidden');
+  }
+  $('chatStatus').textContent = st.report_ready
+    ? `Отчёт Агента №2 готов: ${st.report_generated_at || ''}`
+    : 'Отчёт Агента №2 ещё не готов (агент запускается после входа в XFCE).';
+}
+
+async function refreshStatus() {
+  try {
+    renderStatus(await getJSON('/api/status'));
+  } catch (e) {
+    $('statusBadges').innerHTML = '<span class="badge err">Backend недоступен</span>';
+  }
+}
+
+function addMessage(role, text, trace) {
+  const box = $('chatMessages');
+  const div = document.createElement('div');
+  div.className = 'msg ' + role;
+  div.textContent = text;
+  if (trace && trace.length) {
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = `Вызванные инструменты (${trace.length})`;
+    details.appendChild(summary);
+    const pre = document.createElement('pre');
+    pre.textContent = pretty(trace);
+    details.appendChild(pre);
+    div.appendChild(details);
+  }
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+  return div;
+}
+
+function initialGreeting() {
+  const st = state.status;
+  const msg = st && st.llm_available
+    ? 'Здравствуйте! Я ИИ-Помощник этой переносной системы. Спросите меня о железе, Wi-Fi, VPN или попросите найти документ в /home/user.'
+    : 'Здравствуйте! Я ИИ-Помощник этой переносной системы. Сейчас локальная LLM не запущена (fallback_rules), но я могу работать через облачный API-ключ — поле ниже. Также во вкладке «Лог Агента №2» видно, что Агент №2 уже настроил систему под этот ПК.';
+  const box = $('chatMessages');
+  if (!box.dataset.greeted) {
+    box.dataset.greeted = '1';
+    addMessage('assistant', msg);
+  }
+}
+
+async function sendMessage(text) {
+  text = (text || '').trim();
+  if (!text || state.busy) return;
+  state.busy = true;
+  $('sendBtn').disabled = true;
+  $('chatInput').value = '';
+  addMessage('user', text);
+  const pending = addMessage('assistant', 'Думаю…');
+  pending.classList.add('pending');
+  try {
+    const payload = {
+      message: text,
+      api_key: ($('cloudKey').value || '').trim() || null,
+      base_url: ($('cloudBase').value || '').trim() || null,
+      model: ($('cloudModel').value || '').trim() || null
+    };
+    const data = await getJSON('/api/chat', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)
+    });
+    pending.remove();
+    let reply = data.reply || '(пустой ответ)';
+    if (data.backend === 'cloud') reply += '\n\n— ответ получен через облачную модель ' + (data.model || '');
+    addMessage('assistant', reply, data.tool_trace || []);
+    if (data.need_api_key) {
+      const box = $('cloudBox');
+      box.classList.remove('hidden');
+      box.open = true;
+      $('cloudKey').focus();
+    }
+  } catch (e) {
+    pending.remove();
+    addMessage('assistant', 'Ошибка запроса: ' + e.message);
+  } finally {
+    state.busy = false;
+    $('sendBtn').disabled = false;
+    refreshStatus();
+  }
+}
+
+function kvRows(pairs) {
+  return '<div class="kv">' + pairs.map(([k, v]) => `<div class="k">${esc(k)}</div><div class="v">${v}</div>`).join('') + '</div>';
+}
+
+function renderStep(step, idx) {
+  const res = step.result || {};
+  const ok = isOk(res);
+  const src = (step.source || '').startsWith('llm') ? '<span class="tag llm">LLM Function Calling</span>' : '<span class="tag rules">детерминированные правила</span>';
+  const reason = esc(step.reason || '—');
+  const args = esc(JSON.stringify(step.arguments || {}));
+  return `<div class="step">
+    <div class="step-head">
+      <span class="step-num">${idx}</span>
+      ${src}
+      <span class="tag ${ok ? 'ok' : 'fail'}">${ok ? 'ok' : 'ошибка'}</span>
+      <span class="flow">причина → <span class="tool-name">${esc(step.tool)}</span>(<span class="mono">${args}</span>) → результат</span>
+    </div>
+    <div class="reason"><b>Причина:</b> ${reason}</div>
+    <details>
+      <summary>Результат инструмента (JSON)</summary>
+      <pre>${esc(pretty(res))}</pre>
+    </details>
+  </div>`;
+}
+
+function renderReport(data) {
+  const c = $('reportContent');
+  if (!data || !data.ready) {
+    c.innerHTML = '<div class="card col-12 empty">Отчёт Агента №2 ещё не готов. Он создаётся автоматически после входа пользователя в XFCE (autostart). Нажмите «Обновить» чуть позже.</div>';
+    return;
+  }
+  const p = data.profile || {};
+  const m = data.mode || {};
+  const a = data.agent || {};
+  const llm = a.llm || {};
+  const gpu = (p.gpu || []).length ? (p.gpu || []).map(g => esc(g)).join('<br>') : '<span class="hint">не обнаружен / lspci пуст</span>';
+  const fw = (p.missing_firmware || []);
+  const fwHtml = fw.length
+    ? `<span class="badge warn">${fw.length} сообщ.</span><div class="mono" style="margin-top:6px">${fw.map(x => esc(x)).join('<br>')}</div>`
+    : '<span class="badge ok">не найдено</span>';
+  const decisions = data.decisions || [];
+  const pathLabel = a.decision_path === 'llm_function_calling'
+    ? '<span class="tag llm">LLM Function Calling</span>'
+    : '<span class="tag rules">детерминированные правила</span>';
+
+  const profileCard = `<div class="card col-6">
+    <h3>Профиль ПК</h3>
+    ${kvRows([
+      ['ОЗУ', `<b>${esc(p.ram_mb)} МБ</b> (доступно ${esc(p.ram_available_mb ?? '?')} МБ)`],
+      ['CPU', `${esc((p.cpu || {}).model)}<br><span class="hint">${esc((p.cpu || {}).physical_cores)} ядер / ${esc((p.cpu || {}).logical_cores)} потоков · ${esc((p.cpu || {}).architecture)}</span>`],
+      ['GPU', gpu + (p.gpu_virtual ? ' <span class="tag rules">виртуальный/программный</span>' : '')],
+      ['Тип устройства', p.has_battery ? 'Ноутбук (есть батарея)' : 'Десктоп / питание от сети'],
+      ['Экран', p.screen_resolution ? esc(p.screen_resolution) : '<span class="hint">не определён (нет DISPLAY на этапе оркестратора)</span>'],
+      ['Интернет', p.internet ? '<span class="badge ok">есть</span>' : '<span class="badge err">нет</span>'],
+      ['Отсутствующие прошивки', fwHtml],
+    ])}
+  </div>`;
+
+  const modeCard = `<div class="card col-6">
+    <h3>Режим работы и модель</h3>
+    ${kvRows([
+      ['Режим', `<b>${esc(m.mode)}</b> — ${esc(m.mode_label || '')}`],
+      ['Модель', m.model ? `${esc(m.model)} <span class="hint">(${esc(m.model_class || '')})</span>` : '<span class="hint">не используется</span>'],
+      ['Контекст', m.context_size ? esc(m.context_size) + ' токенов' : '—'],
+      ['llama-server', esc((m.llama_server || {}).status || '—') + (m.llama_server && m.llama_server.url ? `<br><span class="mono">${esc(m.llama_server.url)}</span>` : '')],
+      ['Совместимость CPU', (m.cpu_compat && m.cpu_compat.supported) ? '<span class="badge ok">AVX2/FMA/F16C ok</span>' : '<span class="badge warn">ограничена → fallback</span>'],
+      ['Причина выбора', esc(m.reason || '—')],
+      ['Обновлено', esc(m.updated_at || '—')],
+    ])}
+  </div>`;
+
+  const agentCard = `<div class="card col-12">
+    <h3>Агент №2 «Системный адаптер» — журнал решений</h3>
+    ${kvRows([
+      ['Путь решения', pathLabel + (llm.used ? ' <span class="tag ok">LLM ответила</span>' : (a.decision_path === 'llm_function_calling' ? '' : ' <span class="tag fail">LLM не использована</span>'))],
+      ['Модель / endpoint', `${esc(llm.model || '—')} · <span class="mono">${esc(llm.endpoint || '—')}</span>`],
+      ['Пояснение LLM', llm.assistant_text ? `«${esc(llm.assistant_text)}»` : '<span class="hint">—</span>'],
+      ['Ошибка LLM', llm.error ? `<span style="color:#fecaca">${esc(llm.error)}</span>` : '<span class="hint">нет</span>'],
+      ['Итог', esc(data.summary || '—') + `<br><span class="hint">Отчёт сформирован: ${esc(data.generated_at || '—')}</span>`],
+    ])}
+  </div>`;
+
+  const stepsCard = `<div class="card col-12">
+    <h3>Цепочка решений: причина → инструмент → результат</h3>
+    <div class="steps">
+      ${decisions.length ? decisions.map((d, i) => renderStep(d, i + 1)).join('') : '<div class="empty">Действий пока нет</div>'}
+    </div>
+  </div>`;
+
+  const rawCard = `<div class="card col-12 raw">
+    <details>
+      <summary style="cursor:pointer;font-weight:600">Полный JSON отчёта (/run/sysadmin_report.json)</summary>
+      <pre>${esc(pretty(data))}</pre>
+    </details>
+  </div>`;
+
+  c.innerHTML = profileCard + modeCard + agentCard + stepsCard + rawCard;
+}
+
+async function loadReport() {
+  try {
+    const data = await getJSON('/api/report');
+    state.report = data;
+    renderReport(data);
+  } catch (e) {
+    $('reportContent').innerHTML = `<div class="card col-12 empty">Не удалось загрузить отчёт: ${esc(e.message)}</div>`;
+  }
+}
+
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
+  if (name === 'report') loadReport();
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+  document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => switchTab(t.dataset.tab)));
+  $('chatForm').addEventListener('submit', (e) => { e.preventDefault(); sendMessage($('chatInput').value); });
+  $('chatInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage($('chatInput').value); }
+  });
+  document.querySelectorAll('#quickPrompts .chip').forEach(b => b.addEventListener('click', () => sendMessage(b.dataset.q)));
+  $('refreshReport').addEventListener('click', loadReport);
+
+  await refreshStatus();
+  initialGreeting();
+  setInterval(refreshStatus, 5000);
+});
+</script>
+</body>
+</html>

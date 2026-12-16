@@ -1,0 +1,20 @@
+# Build artifacts (never commit large files/secrets)
+build/
+iso/
+logs/
+*.qcow2
+*.img
+*.iso
+*.gguf
+*.tar.gz
+*.zip
+id_ed25519*
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.env
+*.log
+*.tmp
+Xauthority
