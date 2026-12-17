@@ -485,6 +485,17 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   await refreshStatus();
   initialGreeting();
+  if (location.hash === '#report' || location.hash === '#chat') switchTab(location.hash.slice(1));
+  window.addEventListener('hashchange', () => {
+    if (location.hash === '#report' || location.hash === '#chat') switchTab(location.hash.slice(1));
+  });
+  // Демо/автоматизация: /?q=текст&autorun=1 — сразу отправить вопрос в чат
+  const params = new URLSearchParams(location.search);
+  const autoQ = params.get('q');
+  if (autoQ) {
+    $('chatInput').value = autoQ;
+    if (params.get('autorun') === '1') setTimeout(() => sendMessage(autoQ), 600);
+  }
   setInterval(refreshStatus, 5000);
 });
 </script>

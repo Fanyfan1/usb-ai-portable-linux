@@ -2,7 +2,7 @@
 
 Проект для конкурса ИИ-проектов: **загрузочная флешка с полноценным Debian 13 (XFCE)**, которая работает на старых BIOS и современных UEFI (включая Secure Boot), сохраняет все данные и автоматически адаптирует систему под железо конкретного ПК с помощью **мультиагентной ИИ-системы** `/opt/usb-ai/` (Python 3 + llama.cpp, без Docker).
 
-- **Видеодемонстрация:** `[ВСТАВИТЬ ПУБЛИЧНУЮ ССЫЛКУ НА ВИДЕО]` — сценарий записи и команды: [`DEMO.md`](DEMO.md)
+- **Видеодемонстрация:** `Ссылка на видео будет вставлена завтра` — сценарий записи и команды: [`DEMO.md`](DEMO.md)
 - **Технический отчёт (полный журнал работ, архитектура, тесты):** [`REPORT.md`](REPORT.md)
 - **Репозиторий:** `https://github.com/Fanyfan1/usb-ai-portable-linux`
 
@@ -99,10 +99,10 @@ LICENSE                  MIT
 Требуется: Windows/Linux с QEMU (протестировано на QEMU 11.1, Windows), Python 3, интернет, ~15 ГБ на диске. Пошагово — в [`image-build/README.md`](image-build/README.md). Кратко:
 
 1. Скачать `debian-13.8.0-amd64-netinst.iso` (проверить SHA-256), `qwen2.5-1.5b-instruct-q4_k_m.gguf` (HuggingFace `Qwen/Qwen2.5-1.5B-Instruct-GGUF`), `llama-b13385-bin-ubuntu-x64.tar.gz` (GitHub `ggml-org/llama.cpp`, релиз `b13385`).
-2. Создать `portable.qcow2` 9.5 ГиБ, поднять `http_server.py` с `preseed.cfg`, запустить QEMU с `-kernel/-initrd` из ISO и параметрами `auto=true priority=critical url=http://10.0.2.2:8000/preseed.cfg`.
-3. Дождаться poweroff, загрузить образ, подключиться по SSH (ключ сборки) и выполнить `stage1-packages.sh` → `stage2-uefi.sh` → `deploy-ai.sh`.
+2. Создать `portable.qcow2` 9.5 ГиБ (в итоге диск расширяется до **12 ГиБ**: `qemu-img resize build\portable.qcow2 12G` + `resize2fs` + `usb-growfs.service`), поднять `http_server.py` с `preseed.cfg`, запустить QEMU с `-kernel/-initrd` из ISO и параметрами `auto=true priority=critical url=http://10.0.2.2:8000/preseed.cfg`.
+3. Дождаться poweroff, загрузить образ, подключиться по SSH (ключ сборки) и выполнить `stage1-packages.sh` → `stage2-uefi.sh` → `deploy-ai.sh` (установить `image-build/usb-growfs.service` в `/etc/systemd/system/` и включить).
 4. Провести QEMU-тесты (`-m 2048`, `-m 6144`, `-cpu max`, а также BIOS/UEFI/Secure Boot, сохранение данных, growroot).
-5. Убрать отладочный SSH-ключ/автовход, почистить кэши, конвертировать `qemu-img convert -O raw portable.qcow2 usb-linux.img` и записать на флешку.
+5. Убрать отладочный SSH-ключ/автовход, почистить кэши (`image-build/finalize.sh`), конвертировать `qemu-img convert -O raw portable.qcow2 usb-linux.img` и записать на флешку (Rufus dd / raw-запись).
 
 ---
 

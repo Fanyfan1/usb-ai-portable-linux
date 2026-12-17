@@ -1,7 +1,7 @@
 # Переносимый Linux на флешке + мультиагентный ИИ-модуль — отчёт о работе
 
 > Рабочий журнал проекта. Обновляется по мере выполнения этапов.
-> Последнее обновление: **2026-12-16 23:12** (локальное время).
+> Последнее обновление: **2026-12-17 14:25** (локальное время).
 > Рабочая папка: `C:\Users\V\Documents\Opencode_Project\linux ustan`
 > Целевой носитель: реальная USB-флешка >32 ГБ (запись — после сборки образа). Раздел `L:` не используется и не изменяется.
 
@@ -47,12 +47,17 @@
 | Этап | Статус |
 |---|---|
 | Скачивание и проверка ISO Debian 13.8.0 netinst | ✅ выполнено, SHA-256 совпал |
-| Автоматическая установка Debian в QEMU (preseed, legacy BIOS) | ⏳ идёт, **80%** этапа «Select and install software» (на 23:07), qcow2 ~6.53 ГБ |
-| Скачивание llama.cpp b13385 (Linux x64) | ✅ выполнено (23.5 МБ tar.gz) |
-| Скачивание Qwen2.5-1.5B-Instruct Q4_K_M | ✅ выполнено (1 117 320 736 байт, ~1065.6 МиБ, magic `GGUF`) |
-| Код ИИ-модуля `/opt/usb-ai/` | ✅ написан, синтаксис Python проверен (`py_compile`) |
-| Скрипты пост-настройки (`stage1`, `stage2`, `deploy-ai`) | ✅ подготовлены |
-| SSH-настройка, тесты, финализация, запись на флешку | ⏳ впереди |
+| Автоматическая установка Debian в QEMU (preseed, legacy BIOS) | ✅ образ загрузился (установка была прервана сервером на 89% finish-install, но система работоспособна) |
+| XFCE + LightDM (вместо ошибочно установленного GNOME) | ✅ GNOME/gdm3 удалены, XFCE/LightDM настроены, дефолтная сессия `xfce` |
+| Образ 12 ГиБ + авторасширение ФС | ✅ `qemu-img resize 12G`, `resize2fs`, `usb-growfs.service` (проверено на копии 24 ГиБ) |
+| Скачивание llama.cpp b13385 и Qwen2.5-1.5B-Instruct Q4_K_M | ✅ выполнено |
+| Код ИИ-модуля `/opt/usb-ai/` | ✅ развёрнут в образе (`/opt/usb-ai` ~1,2 ГБ), сервисы active |
+| Пост-настройка (`stage1`, `stage2`, `deploy-ai`) | ✅ выполнены в образе, скрипты исправлены по итогам прогона |
+| Тесты ИИ в QEMU (2 ГБ / 6 ГБ + чат + fallback) | ✅ пройдены (см. раздел 13.2) |
+| Тесты загрузки: BIOS, UEFI, Secure Boot, сохранение, growroot | ✅ пройдены (см. раздел 13.2) |
+| Финализация образа, raw-образ 12 ГиБ | ✅ выполнены (см. раздел 13.3) |
+| Публичный репозиторий и презентация | ✅ обновлены (см. раздел 13.4) |
+| Запись raw-образа на флешку Kingston 57,7 ГБ | ⏳ выполняется с правами администратора (UAC), см. раздел 13.4 |
 
 ---
 
@@ -76,8 +81,8 @@
 
 ## 5. Архитектура образа флешки
 
-- **Формат:** raw-диск, виртуальный размер **9.5 ГиБ** (9728 МиБ = 10 200 547 328 байт), таблица разделов **MBR (msdos)** — для совместимости со старыми BIOS.
-- **Раздел 1:** 512 МБ, FAT32, тип **0xEF (EFI System Partition)**, флаг bootable, монтируется в `/boot/efi` (noatime).
+- **Формат:** raw-диск, виртуальный размер **12 ГиБ** (12 884 901 888 байт; расширен с 9.5 ГиБ из-за нехватки места после установки XFCE/LibreOffice/ИИ-модуля), таблица разделов **MBR (msdos)** — для совместимости со старыми BIOS.
+- **Раздел 1:** 487 МБ, FAT32, тип **0xEF (EFI System Partition)**, флаг bootable, монтируется в `/boot/efi` (noatime).
 - **Раздел 2:** ext4, корень `/`, опции `defaults,noatime,commit=60`.
 - **Swap:** отсутствует; вместо него `zram-tools` (lz4, 25% RAM, priority 100), сервис включён.
 - **Загрузка:**
@@ -85,7 +90,7 @@
   - **UEFI:** прошивка → `\EFI\BOOT\BOOTX64.EFI` (подписанный **shim** Debian, `--removable`/`--force-extra-removable`-путь, без записи в NVRAM) → `grubx64.efi` (подписанный Debian) → GRUB → ядро. Также устанавливается обычный путь `\EFI\debian\`.
   - **Secure Boot:** используются `shim-signed` + `grub-efi-amd64-signed` + подписанное ядро Debian; проверка в OVMF `edk2-x86_64-secure-code.fd`.
   - Проверка: SHA-256 `EFI/BOOT/BOOTX64.EFI` должен совпадать с `shimx64.efi.signed`, а не с `grubx64.efi`.
-- **Авторастягивание:** пакет `cloud-initramfs-growroot` — на флешке >9.5 ГБ при первой загрузке расширяет раздел 2 и ext4 на весь объём.
+- **Авторастягивание:** пакет `cloud-initramfs-growroot` расширяет **раздел 2** на весь объём, а добавленный `usb-growfs.service` (`resize2fs /dev/sda2` при загрузке, enabled) растягивает **файловую систему** ext4. Проверено на копии образа 24 ГиБ: корень автоматически стал 24G.
 - **Оптимизации под флешку:** `noatime,commit=60` для корня; `/tmp` → tmpfs (`size=1G,mode=1777,noatime`); journald `Storage=volatile`, `RuntimeMaxUse=100M`; zram; без swap-файла.
 - **Чистка следов QEMU:** fstab только с `UUID=...`; `/etc/network/interfaces` только `lo` (остальное в бэкап `/root/network-interfaces.d.bak`); `NetworkManager` `managed=true`; `networking.service` отключён; resolv.conf под управлением NM.
 - **Пользователь:** `user` / пароль `portable` (группы: sudo, netdev, audio, video, plugdev, lpadmin, scanner, bluetooth и др.); root без пароля входа, SSH-ключ сборки отключается в финале. LightDM — вход по паролю (без автовхода), чтобы `pam_gnome_keyring` корректно разблокировал связку ключей.
@@ -255,9 +260,19 @@
 1. **DPI в XFCE (критический баг — исправлено):** ранее `set_display_dpi()` писал в `/Xft/DPI` значение `dpi * 1024` (98304 для 96 DPI), что раздуло бы интерфейс в 1024 раза. Проверка по исходникам `xfce4-settings` подтвердила: в канале `xsettings` хранится **обычное целое DPI** (96/120/144, -1 = авто), а `xfsettingsd` умножает его на 1024 только при формировании XSettings/Xft-свойства (`num = CLAMP(num, ...) * 1024`). В `ai/agent_sysadmin.py` теперь пишется `dpi` напрямую, проверка `verified_dpi == dpi`. В отчёте/логе тул показывает `stored_value = dpi`.
 2. **Запас места в образе (заложено на этап после stage1):** если `df -h /` после `stage1` покажет меньше ~2 ГБ свободного места, образ не «худеет» за счёт вырезания нужных пакетов, а виртуальный диск расширяется: `qemu-img resize build\portable.qcow2 12G`, затем при следующей загрузке `cloud-initramfs-growroot` растянет раздел 2 и ext4 до 12 ГиБ. На флешку >32 ГБ такой raw-образ (12 ГиБ) встанет нормально, а при первом старте на реальной флешке growroot ещё раз расширит корень на весь её объём. Если свободного места ≥2 ГБ — образ остаётся 9.5 ГиБ, как в исходном ТЗ.
 
+### 9.5. Исправления по итогам прогона 17.12.2026
+1. **tasksel в Debian 13:** `tasksel/first=xfce-desktop` не сработал (установился GNOME) → в `preseed.cfg` добавлено `pkgsel/run_tasksel boolean false`, а `task-xfce-desktop lightdm lightdm-gtk-greeter` перечислены в `pkgsel/include`; в `stage1` добавлены purge `gdm3`, `systemctl enable lightdm`, `/etc/lightdm/lightdm.conf.d/40-portable-session.conf` (`user-session=xfce`).
+2. **`grub-install --reinstall`:** опция не поддерживается в Debian 13 → в `stage2-uefi.sh` заменено на `grub-install --target=i386-pc /dev/sda`.
+3. **`cloud-initramfs-growroot` тянет только раздел** → добавлен `scripts/usb-growfs.service` (монтирует `/`, `resize2fs /dev/sda2`).
+4. **Права на `/home/user/.config`:** после запуска скриптов от root XFCE не мог писать xfconf → `deploy-ai.sh` делает `chown -R user:user /home/user/.config /home/user/Desktop`.
+5. **Экран/блокировка:** `light-locker` отключён (`~/.config/autostart/light-locker.desktop`, `Hidden=true`), как и в ТЗ-требовании «без блокировки при демонстрации».
+6. **Скорость TCG:** промпты и схемы инструментов сокращены; `LLM_HTTP_TIMEOUT_S`: `agent_sysadmin` 900 с, `agent_assistant` 2400 с; в `static/index.html` добавлены `#report`, `?q=...&autorun=1`.
+
 ---
 
 ## 10. Что предстоит сделать (TODO)
+
+> ✅ Все пункты 10.1–10.4 и сборка raw-образа (10.5) выполнены 17.12.2026 — фактические результаты, отличия и детали см. в разделе 13. Ниже оставлен исходный чек-лист как история.
 
 ### 10.1. Завершение установки и базовая настройка
 - [ ] Дождаться окончания установки в QEMU (poweroff) — этап «Select and install software» → GRUB в MBR → `finish-install`.
@@ -304,7 +319,7 @@
 
 ## 11. Риски и ограничения
 
-- **Скорость QEMU:** TCG (без WHPX) — установка и тесты медленные; LLM-инференс 1.5B под TCG тоже будет небыстрым (таймауты в коде увеличены: 300 с на запрос Агента №2, 240 с на чат).
+- **Скорость QEMU:** TCG (без WHPX) — установка и тесты медленные; LLM-инференс 1.5B под TCG: ~0,4–0,5 ток/с генерации, запрос Агента №2 ~597 с, чат ~227 с (с KV-кэшем). Поэтому таймауты в коде увеличены: 900 с на запрос Агента №2, 2400 с на чат; на реальном ПК с AVX2 будет в десятки раз быстрее.
 - **32-битные ПК** не поддерживаются (подтверждено, что старые ПК 64-битные); Debian 13 amd64 требует x86-64; для процессоров без AVX2 (старые Core 2 Duo и т.п.) LLM автоматически отключается → `fallback_rules`.
 - **MBR + Secure Boot:** некоторые строгие корпоративные UEFI требуют GPT; в этом случае поможет отключение Secure Boot или загрузка через CSM/Legacy.
 - **Wi-Fi:** редкие Broadcom могут потребовать `broadcom-sta-dkms` (не установлен; при необходимости добавим; под Secure Boot DKMS-модули потребуют MOK-подписи).
@@ -346,3 +361,47 @@ xu=$(id -u user); sudo -u user DISPLAY=:0 XAUTHORITY=$(ls /run/user/$xu/xauth* 2
 systemctl status usb-ai-orchestrator usb-ai-assistant --no-pager
 journalctl -b -u usb-ai-orchestrator --no-pager | tail -n 50
 ```
+
+---
+
+## 13. День 2 (17.12.2026): результаты, тесты и финализация
+
+### 13.1. Инциденты и исправления
+- Установка Debian была прервана на 89% этапа finish-install, но образ загрузился, SSH-ключ уже был установлен; дальнейшая настройка выполнена через SSH.
+- tasksel установил **GNOME** вместо XFCE → `apt-get purge gnome gnome-core task-* && apt-get autoremove --purge -y` (198 пакетов), `gdm3` удалён, XFCE/LightDM установлены явно; `preseed.cfg` исправлен (см. 9.5).
+- Образ расширен `qemu-img resize build/portable.qcow2 12G`; growroot расширил только раздел, ФС осталась 9.5G → вручную `resize2fs /dev/sda2`; добавлен и включён `usb-growfs.service`.
+- `stage2-uefi.sh`: убран `--reinstall`; `grub-install --target=i386-pc /dev/sda` выполнен вручную; ESP — раздел 1 (487 МБ, тип `ef`, bootable); `EFI/BOOT/BOOTX64.EFI` sha256 `e103c5d02657879f141b086ed703584d28bb9e2721b423333be085ee1b4d397b` == `/usr/lib/shim/shimx64.efi.signed`; также установлен `/boot/efi/EFI/debian`.
+- `deploy-ai.sh`: venv (`fastapi uvicorn openai psutil requests`), llama.cpp b13385 (`llama-server --version` = `1.2.0-dev (build 13385)`) в `/opt/usb-ai/bin`, модель Qwen2.5-1.5B Q4_K_M в `models/`, sudoers только на `usb-ai-root-helper`, tmpfiles `/run/usb-ai`, systemd-юниты enabled, autostart Агента №2, ярлык `~/Desktop/ai-assistant.desktop`; отключён `light-locker`, исправлены права `/home/user/.config`.
+- ИИ-модуль: сокращены промпты и схемы инструментов, таймауты `agent_sysadmin` 900 с, `agent_assistant` 2400 с; в `static/index.html` добавлены `#report` и `?q=...&autorun=1` (демо/автотесты). Причина: в QEMU TCG запрос Qwen2.5-1.5B с промптом ~520–600 токенов занимает 4–10 минут.
+- Временный автовход LightDM (`/etc/lightdm/lightdm.conf.d/50-autologin.conf`) удалён при финализации; оставлен `40-portable-session.conf` (`user-session=xfce`).
+
+### 13.2. Результаты тестов (QEMU 11.1, TCG, `-cpu max`)
+
+| Тест | Условия | Результат |
+|---|---|---|
+| 2 ГБ ОЗУ | `-m 2048` | ✅ `ai_mode=fallback_rules` (ОЗУ 1970 МБ, `llama-server` skipped); Агент №2 — 4 детерминированных шага, все ok; `xfwm4 use_compositing=false`; DPI 96; `/api/status` = fallback_rules; `/api/chat` — честный отказ + `need_api_key: true`. Скриншот: `docs/screenshots/test2g-desktop.png`. |
+| 6 ГБ ОЗУ, Агент №2 | `-m 6144` | ✅ `llm_local` (ОЗУ 5928 МБ, `qwen2.5-1.5b-instruct-q4_k_m`, `llama-server` running, `/health` 200); `decision_path=llm_function_calling`, `llm.used=true`; 4 шага `[llm]` все ok: `set_power_profile(balanced)`, `set_xfce_compositor(false)`, `set_display_dpi(96)` (verified=96), `check_missing_firmware()` (0 ошибок). Время LLM: **596,9 с** (prompt 426,6 с / 524 ток = 1,23 ток/с; eval 170,3 с / 84 ток = 0,49 ток/с). Скриншот Explainability: `docs/screenshots/report-ui4.png`. |
+| Падение llama-server | `kill -9` в `llm_local` | ✅ `ai_mode` → `fallback_rules`, server `crashed` (exit_code -9), Агент №2 отработал по правилам. |
+| Чат Агента №1 | 6 ГБ, Firefox в госте, `?q=...&autorun=1` | ✅ Ответ локальной Qwen2.5-1.5B: «RAM 5928 MB; CPU QEMU TCG CPU version 2.5+; Device desktop; Screen 1280x800; режим llm_local, модель qwen2.5-1.5b-instruct-q4_k_m». Время: **227,05 с** (prompt 1 ток за 2,07 с — 512 из 513 токенов взяты из KV-кэша после первого запроса, отменённого по таймауту 600 с, `LLM_HTTP_TIMEOUT_S` увеличен до 2400 с; eval 94 ток за 225 с = 0,41 ток/с). Без кэша в TCG ~7–9 мин на промпт + ~3–4 мин на ответ. Скриншот: `docs/screenshots/chat-answer.png`. |
+| Сохранение данных | файл `/home/user/persist-test.txt` | ✅ сохранился после `poweroff` и загрузок BIOS, UEFI, Secure Boot. |
+| UEFI (OVMF) | `edk2-x86_64-code.fd` + vars copy, pflash, `-machine pc`, 4 ГБ | ✅ `/sys/firmware/efi` есть, `BootCurrent=Boot0001 UEFI QEMU HARDDISK`, загрузка через shim; `ai_mode=fallback_rules` (ОЗУ 3912 МБ). |
+| UEFI Secure Boot | `edk2-x86_64-secure-code.fd` + `OVMF_VARS_4M.ms.fd` (ключи Microsoft), `-machine q35,smm=on`, `-global driver=cfi.pflash01,property=secure,value=on`, 4 ГБ | ✅ `mokutil --sb-state` = **SecureBoot enabled**; `/sys/kernel/security/lockdown` = `[none] integrity`; dmesg: `secureboot: Secure boot enabled`, `Kernel is locked down from EFI Secure Boot`, `integrity: Loaded X.509 cert 'Debian Secure Boot CA'`; `systemctl --failed` пусто. |
+| Growroot | копия `build/test-grow.qcow2`, `qemu-img resize 24G`, BIOS 4 ГБ | ✅ `sda=24G`, `sda2=23,5G`, `df / = 24G` (доступно 15G), `usb-growfs.service` active (Finished ~2 с). Копия удалена. |
+
+Замечания по Secure Boot: с `-machine pc` прошивка secure-code зависает до инициализации дисплея (нужен `q35,smm=on`); с пустым шаблоном vars (`edk2-i386-vars.fd`) платформа в Setup Mode → `SecureBoot disabled`. Для теста в гостя временно ставился пакет `ovmf` (из него взят `OVMF_VARS_4M.ms.fd`), при финализации удалён.
+
+Артефакты: `docs/test-results/summary.json`, `sysadmin_report.json`, `ai_mode.json`, `hw_profile.json`, `sysadmin.log`, `llama-server.log`; скриншоты: `docs/screenshots/report-ui4.png`, `chat-answer.png`, `test2g-desktop.png`.
+
+### 13.3. Финализация образа и raw-образ
+- Удалены: `50-autologin.conf`, `/root/.ssh/authorized_keys`, `/etc/ssh/sshd_config.d/10-root.conf` (root SSH отключён, `ssh` перезапущен), тестовые файлы `/root` (ai-stage, stage*, deploy-ai*, скрипты, логи), `/home/user/persist-test.txt`, история shell; удалён пакет `ovmf` (autoremove), `apt-get clean`, очищены `/var/lib/apt/lists/*`, `/tmp/*`.
+- Остался старый пакет ядра `linux-image-6.12.117+deb13-amd64` (autoremove его не тронул, т.к. не помечен auto); активное ядро `6.12.122+deb13-amd64`. Свободно на корне 3,0G из 12G.
+- `/opt/usb-ai` = 1,2G; ярлык `~/Desktop/ai-assistant.desktop`, autostart `usb-ai-sysadmin.desktop`, `light-locker` скрыт; `user`/`portable` — вход по паролю.
+- `sync`, `poweroff`. Raw-образ: `build/usb-linux.img` — **12 ГиБ (12 884 901 888 байт)**, SHA-256 `9a7240886b58e2874eaac0b0a9515930702b1f334f5da9dcdb7514c3f1edc71a`.
+
+### 13.4. Репозиторий, презентация, флешка
+- Публичный репозиторий: **https://github.com/Fanyfan1/usb-ai-portable-linux** — актуальные `image-build/` (скрипты, preseed, usb-growfs.service, finalize.sh), `usb-ai/` (код модуля), `docs/` (презентация, скриншоты, результаты тестов), `REPORT.md`, `README.md`, `DEMO.md`.
+- Презентация `presentation/USB_AI_OS_presentation.pptx` (10 слайдов): слайды 6–7 заполнены реальными замерами и скриншотами (`scripts/update_pptx_results.py`, `presentation/results.json`); PDF/PNG-превью — `presentation/preview/` и `repo/docs/presentation/`. Футер слайда 1: «Ссылка на видео будет вставлена завтра» — заменить после записи видео пользователем.
+- Бэкап данных флешки: `backup/flash_Kingston_2026-12-17/` (фильм 10 154 895 949 байт, SHA-256 совпал). Флешка: Kingston DataTraveler 3.0, 57,73 ГБ (Disk 2, `E:`).
+- Запись raw-образа на флешку (`\\.\PhysicalDrive2`) выполняется с правами администратора (UAC); после записи — первый старт на реальном ПК и проверка `df -h` (~57 ГБ после growroot).
+
+---

@@ -1,7 +1,7 @@
 # Сборка образа флешки с нуля
 
 Воспроизводимая инструкция: как из ISO Debian 13 и исходников этого репозитория получить
-`usb-linux.img` (raw-образ флешки 9.5 ГиБ, BIOS + UEFI/Secure Boot) с мультиагентным модулем
+`usb-linux.img` (raw-образ флешки 12 ГиБ, BIOS + UEFI/Secure Boot) с мультиагентным модулем
 `/opt/usb-ai/`.
 
 Окружение, в котором собиралось: Windows 10/11, QEMU 11.1 (`C:\Program Files\qemu`),
@@ -85,7 +85,8 @@ bash /root/stage2-uefi.sh        # grub-pc-bin + grub-efi-amd64-signed/shim-sign
 
 > **Если после stage1 свободно < 2 ГБ:** выключить VM, выполнить
 > `qemu-img resize build\portable.qcow2 12G`, загрузиться снова — `cloud-initramfs-growroot`
-> растянет раздел 2 и ext4 на 12 ГиБ. На реальной флешке >32 ГБ growroot затем растянет корень на весь объём.
+> растянет раздел 2, а `scripts/usb-growfs.service` (`resize2fs /dev/sda2` при загрузке) — файловую систему ext4.
+> На реальной флешке >32 ГБ growroot + `usb-growfs.service` затем растянут корень на весь объём.
 
 ## 4. Развёртывание `/opt/usb-ai/`
 

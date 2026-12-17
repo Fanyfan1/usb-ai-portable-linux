@@ -60,7 +60,17 @@ install -o user -g user -m 755 /root/ai-stage/ai-assistant.desktop /home/user/De
 if [ -d "/home/user/Рабочий стол" ]; then
   install -o user -g user -m 755 /root/ai-stage/ai-assistant.desktop "/home/user/Рабочий стол/ai-assistant.desktop"
 fi
-chown -R user:user /home/user/Desktop
+# Отключаем автоблокировку экрана light-locker (удобно для демонстраций/конкурса)
+if [ -f /etc/xdg/autostart/light-locker.desktop ]; then
+  install -o user -g user -m 644 /etc/xdg/autostart/light-locker.desktop /home/user/.config/autostart/light-locker.desktop
+  grep -q '^Hidden=' /home/user/.config/autostart/light-locker.desktop \
+    && sed -i 's/^Hidden=.*/Hidden=true/' /home/user/.config/autostart/light-locker.desktop \
+    || echo 'Hidden=true' >> /home/user/.config/autostart/light-locker.desktop
+  grep -q '^X-GNOME-Autostart-enabled=' /home/user/.config/autostart/light-locker.desktop \
+    && sed -i 's/^X-GNOME-Autostart-enabled=.*/X-GNOME-Autostart-enabled=false/' /home/user/.config/autostart/light-locker.desktop \
+    || echo 'X-GNOME-Autostart-enabled=false' >> /home/user/.config/autostart/light-locker.desktop
+fi
+chown -R user:user /home/user/.config /home/user/Desktop
 # Помечаем ярлык как доверенный для xfdesktop (если доступен gio/dbus)
 su - user -c "dbus-run-session -- gio set /home/user/Desktop/ai-assistant.desktop metadata::trusted true" 2>/dev/null || \
   su - user -c "gio set /home/user/Desktop/ai-assistant.desktop metadata::trusted true" 2>/dev/null || true

@@ -1,0 +1,36 @@
+{
+  "mode": "llm_local",
+  "mode_label": "Локальная LLM (llama.cpp)",
+  "ram_mb": 5928,
+  "model": "qwen2.5-1.5b-instruct-q4_k_m",
+  "model_class": "1.5B",
+  "model_path": "/opt/usb-ai/models/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+  "context_size": 4096,
+  "llama_server": {
+    "status": "running",
+    "url": "http://127.0.0.1:8080/v1",
+    "health_url": "http://127.0.0.1:8080/health",
+    "pid": 876,
+    "exit_code": null,
+    "detail": "model loaded, OpenAI API ready"
+  },
+  "cpu_compat": {
+    "architecture": "x86_64",
+    "required_flags": [
+      "avx2",
+      "f16c",
+      "fma"
+    ],
+    "present_flags": [
+      "avx2",
+      "f16c",
+      "fma"
+    ],
+    "missing_flags": [],
+    "supported": true
+  },
+  "reason": "ОЗУ 5928 МБ (4096–8191 МБ): запускается qwen2.5-1.5b-instruct-q4_k_m (класс 1.5B), контекст 4096.",
+  "started_at": "2026-12-17T13:38:08+03:00",
+  "updated_at": "2026-12-17T13:38:50+03:00",
+  "threads": 4
+}

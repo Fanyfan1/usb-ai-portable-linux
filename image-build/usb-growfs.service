@@ -1,0 +1,13 @@
+[Unit]
+Description=Expand root ext4 filesystem to fill partition (USB-AI OS)
+After=local-fs.target
+Before=usb-ai-orchestrator.service graphical.target
+ConditionPathExists=/usr/sbin/resize2fs
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'dev=$(findmnt -n -o SOURCE /); [ -n "$dev" ] && resize2fs "$dev" >/dev/null 2>&1 || true'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

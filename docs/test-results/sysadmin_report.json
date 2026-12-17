@@ -1,0 +1,186 @@
+{
+  "generated_at": "2026-12-17T13:48:59+03:00",
+  "agent": {
+    "id": 2,
+    "name": "Системный адаптер",
+    "path": "llm_function_calling",
+    "decision_path": "llm_function_calling",
+    "llm": {
+      "used": true,
+      "source": "llm",
+      "endpoint": "http://127.0.0.1:8080/v1",
+      "model": "qwen2.5-1.5b-instruct-q4_k_m",
+      "assistant_text": "",
+      "error": null
+    }
+  },
+  "profile": {
+    "generated_at": "2026-12-17T13:38:33+03:00",
+    "hostname": "portable",
+    "os": {
+      "name": "Debian GNU/Linux 13 (trixie)",
+      "kernel": "6.12.122+deb13-amd64",
+      "arch": "x86_64"
+    },
+    "ram_mb": 5928,
+    "ram_available_mb": 5100,
+    "cpu": {
+      "model": "QEMU TCG CPU version 2.5+",
+      "physical_cores": 8,
+      "logical_cores": 8,
+      "architecture": "x86_64",
+      "has_avx": true,
+      "has_avx2": true,
+      "has_sse4_2": true
+    },
+    "gpu": [
+      "00:02.0 VGA compatible controller: Device 1234:1111 (rev 02)"
+    ],
+    "gpu_virtual": true,
+    "device_type": "desktop",
+    "has_battery": false,
+    "batteries": [],
+    "ac_online": null,
+    "display": {
+      "DISPLAY": ":0.0",
+      "resolution": "1280x800",
+      "width": 1280,
+      "height": 800,
+      "method": "xrandr"
+    },
+    "screen_resolution": "1280x800",
+    "internet": true,
+    "missing_firmware": [],
+    "missing_firmware_count": 0,
+    "firmware_check_source": "dmesg"
+  },
+  "mode": {
+    "mode": "llm_local",
+    "mode_label": "Локальная LLM (llama.cpp)",
+    "ram_mb": 5928,
+    "model": "qwen2.5-1.5b-instruct-q4_k_m",
+    "model_class": "1.5B",
+    "model_path": "/opt/usb-ai/models/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+    "context_size": 4096,
+    "llama_server": {
+      "status": "running",
+      "url": "http://127.0.0.1:8080/v1",
+      "health_url": "http://127.0.0.1:8080/health",
+      "pid": 876,
+      "exit_code": null,
+      "detail": "model loaded, OpenAI API ready"
+    },
+    "cpu_compat": {
+      "architecture": "x86_64",
+      "required_flags": [
+        "avx2",
+        "f16c",
+        "fma"
+      ],
+      "present_flags": [
+        "avx2",
+        "f16c",
+        "fma"
+      ],
+      "missing_flags": [],
+      "supported": true
+    },
+    "reason": "ОЗУ 5928 МБ (4096–8191 МБ): запускается qwen2.5-1.5b-instruct-q4_k_m (класс 1.5B), контекст 4096.",
+    "started_at": "2026-12-17T13:38:08+03:00",
+    "updated_at": "2026-12-17T13:38:50+03:00",
+    "threads": 4
+  },
+  "decisions": [
+    {
+      "step": 1,
+      "reason": "LLM выбрала инструмент set_power_profile на основе профиля ПК",
+      "tool": "set_power_profile",
+      "arguments": {
+        "mode": "balanced"
+      },
+      "result": {
+        "ok": true,
+        "tool": "set_power_profile",
+        "arguments": {
+          "mode": "balanced"
+        },
+        "helper_result": {
+          "ok": true,
+          "requested": "balanced",
+          "effective": "balanced",
+          "backend": "power-profiles-daemon",
+          "details": "powerprofilesctl set balanced: rc=0 out= err=",
+          "note": ""
+        },
+        "returncode": 0,
+        "stdout": "{\"ok\": true, \"requested\": \"balanced\", \"effective\": \"balanced\", \"backend\": \"power-profiles-daemon\", \"details\": \"powerprofilesctl set balanced: rc=0 out= err=\", \"note\": \"\"}",
+        "stderr": ""
+      },
+      "source": "llm",
+      "tool_call_id": "Wt7bN7KvWfWtNL34plufLfMr0xibYJfj"
+    },
+    {
+      "step": 2,
+      "reason": "LLM выбрала инструмент set_xfce_compositor на основе профиля ПК",
+      "tool": "set_xfce_compositor",
+      "arguments": {
+        "enabled": false
+      },
+      "result": {
+        "ok": true,
+        "tool": "set_xfce_compositor",
+        "arguments": {
+          "enabled": false
+        },
+        "channel": "xfwm4",
+        "property": "/general/use_compositing",
+        "verified_value": "false",
+        "returncode": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "source": "llm",
+      "tool_call_id": "TUmPlnxiAZp0KmAzUnV975g0qoGyi1Mb"
+    },
+    {
+      "step": 3,
+      "reason": "LLM выбрала инструмент set_display_dpi на основе профиля ПК",
+      "tool": "set_display_dpi",
+      "arguments": {
+        "dpi": 96
+      },
+      "result": {
+        "ok": true,
+        "tool": "set_display_dpi",
+        "arguments": {
+          "dpi": 96
+        },
+        "channel": "xsettings",
+        "property": "/Xft/DPI",
+        "stored_value": 96,
+        "verified_dpi": 96,
+        "returncode": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "source": "llm",
+      "tool_call_id": "FTBiiBmvPX0qCdEPjFuFEG7a0zfopXb8"
+    },
+    {
+      "step": 4,
+      "reason": "LLM выбрала инструмент check_missing_firmware на основе профиля ПК",
+      "tool": "check_missing_firmware",
+      "arguments": {},
+      "result": {
+        "ok": true,
+        "source": "root-helper: dmesg",
+        "count": 0,
+        "missing": [],
+        "tool": "check_missing_firmware"
+      },
+      "source": "llm",
+      "tool_call_id": "RE083HFm55GZdTW4e9CT2JqolMfL624C"
+    }
+  ],
+  "summary": "Агент №2 применил 4 действий (через локальную LLM Function Calling)."
+}

@@ -47,7 +47,7 @@ ROOT_HELPER = "/opt/usb-ai/bin/usb-ai-root-helper"
 LOCAL_BASE_URL = "http://127.0.0.1:8080/v1"
 LOCAL_HEALTH_URL = "http://127.0.0.1:8080/health"
 LLM_READY_TIMEOUT_S = 120.0
-LLM_REQUEST_TIMEOUT_S = 300.0
+LLM_REQUEST_TIMEOUT_S = 900.0
 
 ALLOWED_POWER_MODES = ("power-saver", "balanced", "performance")
 MIN_DPI, MAX_DPI = 72, 240
@@ -57,10 +57,10 @@ TOOLS_SCHEMA = [
         "type": "function",
         "function": {
             "name": "set_xfce_compositor",
-            "description": "Включает или отключает композитор XFCE (xfwm4 /general/use_compositing). Отключать для экономии ресурсов на слабом ПК.",
+            "description": "Enable or disable XFCE compositor.",
             "parameters": {
                 "type": "object",
-                "properties": {"enabled": {"type": "boolean", "description": "true — включить композитор, false — отключить"}},
+                "properties": {"enabled": {"type": "boolean"}},
                 "required": ["enabled"],
             },
         },
@@ -69,10 +69,10 @@ TOOLS_SCHEMA = [
         "type": "function",
         "function": {
             "name": "set_display_dpi",
-            "description": "Устанавливает DPI шрифтов XFCE через xfconf-query (xsettings /Xft/DPI). Допустимо 72..240.",
+            "description": "Set XFCE font DPI (72-240).",
             "parameters": {
                 "type": "object",
-                "properties": {"dpi": {"type": "integer", "description": "Значение DPI, например 96, 110, 120, 144"}},
+                "properties": {"dpi": {"type": "integer"}},
                 "required": ["dpi"],
             },
         },
@@ -81,7 +81,7 @@ TOOLS_SCHEMA = [
         "type": "function",
         "function": {
             "name": "set_power_profile",
-            "description": "Настраивает энергосбережение/производительность: power-saver для ноутбука от батареи, balanced для средних ПК, performance для мощных ПК от сети.",
+            "description": "Set power profile.",
             "parameters": {
                 "type": "object",
                 "properties": {"mode": {"type": "string", "enum": list(ALLOWED_POWER_MODES)}},
@@ -93,21 +93,19 @@ TOOLS_SCHEMA = [
         "type": "function",
         "function": {
             "name": "check_missing_firmware",
-            "description": "Проверяет dmesg на сообщения об отсутствующих/незагруженных прошивках устройств.",
+            "description": "Check dmesg for missing firmware.",
             "parameters": {"type": "object", "properties": {}, "required": []},
         },
     },
 ]
 
 SYSTEM_PROMPT = (
-    "Ты — Агент №2 «Системный адаптер» в Linux-системе на загрузочной флешке. "
-    "Проанализируй профиль ПК и ОБЯЗАТЕЛЬНО вызови нужные инструменты через tool calls; "
-    "не заменяй вызовы инструментов текстом. Правила: "
-    "1) set_power_profile: если есть батарея — 'power-saver'; иначе если ОЗУ < 8192 МБ — 'balanced'; иначе 'performance'. "
-    "2) set_xfce_compositor: если ОЗУ < 4096 МБ или GPU виртуальный — false, иначе true. "
-    "3) set_display_dpi: если разрешение экрана задано — 144 при ширине >= 2560, 120 при ширине >= 1920, иначе 96; если неизвестно — 96. "
-    "4) check_missing_firmware вызови всегда. "
-    "В content кратко (1-2 предложения) объясни причины."
+    "You are Agent 2, a Linux system adapter. Call tools for the given PC profile; do not answer with text only. Rules: "
+    "1) set_power_profile: 'power-saver' if battery; else 'balanced' if RAM<8192; else 'performance'. "
+    "2) set_xfce_compositor: false if RAM<4096 or GPU is virtual, else true. "
+    "3) set_display_dpi: 144 if width>=2560; 120 if width>=1920 or height>=1440; else 96. "
+    "4) Always call check_missing_firmware. "
+    "Put a one-sentence Russian explanation in content."
 )
 
 
@@ -528,9 +526,12 @@ def run_llm(profile: dict, mode: dict) -> tuple[list[dict], dict]:
     except Exception as exc:
         meta["error"] = f"openai SDK недоступен: {exc}"
         return [], meta
+    c = compact_profile_for_llm(profile)
+    res = c.get("resolution") or "unknown"
     prompt = (
-        "Профиль ПК (JSON):\n" + json.dumps(compact_profile_for_llm(profile), ensure_ascii=False) +
-        "\nВызови все необходимые инструменты согласно правилам."
+        f"PC profile: RAM={c.get('ram_mb')}MB, battery={str(bool(c.get('has_battery'))).lower()}, "
+        f"gpu_virtual={str(bool(c.get('gpu_virtual'))).lower()}, resolution={res}, "
+        f"device={c.get('device_type')}. Call all needed tools now."
     )
     try:
         client = OpenAI(base_url=LOCAL_BASE_URL, api_key="sk-local-llama",
@@ -544,7 +545,7 @@ def run_llm(profile: dict, mode: dict) -> tuple[list[dict], dict]:
             tools=TOOLS_SCHEMA,
             tool_choice="auto",
             temperature=0.0,
-            max_tokens=512,
+            max_tokens=256,
         )
     except Exception as exc:
         meta["error"] = f"ошибка запроса к локальной LLM: {type(exc).__name__}: {exc}"

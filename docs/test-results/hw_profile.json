@@ -1,0 +1,40 @@
+{
+  "generated_at": "2026-12-17T13:38:33+03:00",
+  "hostname": "portable",
+  "os": {
+    "name": "Debian GNU/Linux 13 (trixie)",
+    "kernel": "6.12.122+deb13-amd64",
+    "arch": "x86_64"
+  },
+  "ram_mb": 5928,
+  "ram_available_mb": 5100,
+  "cpu": {
+    "model": "QEMU TCG CPU version 2.5+",
+    "physical_cores": 8,
+    "logical_cores": 8,
+    "architecture": "x86_64",
+    "has_avx": true,
+    "has_avx2": true,
+    "has_sse4_2": true
+  },
+  "gpu": [
+    "00:02.0 VGA compatible controller: Device 1234:1111 (rev 02)"
+  ],
+  "gpu_virtual": true,
+  "device_type": "desktop",
+  "has_battery": false,
+  "batteries": [],
+  "ac_online": null,
+  "display": {
+    "DISPLAY": ":0.0",
+    "resolution": "1280x800",
+    "width": 1280,
+    "height": 800,
+    "method": "xrandr"
+  },
+  "screen_resolution": "1280x800",
+  "internet": true,
+  "missing_firmware": [],
+  "missing_firmware_count": 0,
+  "firmware_check_source": "dmesg"
+}

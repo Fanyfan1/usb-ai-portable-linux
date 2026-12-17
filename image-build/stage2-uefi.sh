@@ -15,7 +15,7 @@ echo "===== [2] Simulate EFI packages install ====="
 apt-get -s install grub-efi-amd64-signed shim-signed sbsigntool 2>&1 | tail -n 25
 
 echo "===== [3] Ensure BIOS GRUB in MBR (before touching EFI pkgs) ====="
-grub-install --target=i386-pc --reinstall /dev/sda 2>&1
+grub-install --target=i386-pc /dev/sda 2>&1
 echo "bios grub rc=$?"
 
 echo "===== [4] Install EFI signed GRUB + shim ====="
@@ -86,7 +86,7 @@ echo "--- /boot/grub/grub.cfg head"; head -n 30 /boot/grub/grub.cfg
 
 echo "===== [12] Re-run update-grub and BIOS grub-install once more ====="
 update-grub 2>&1 | tail -n 10
-grub-install --target=i386-pc --reinstall /dev/sda 2>&1 | tail -n 5
+grub-install --target=i386-pc /dev/sda 2>&1 | tail -n 5
 echo "bios grub rc=$?"
 # verify core.img signature in MBR gap (GRUB)
 dd if=/dev/sda bs=512 skip=1 count=16 status=none | strings | grep -m3 -i grub || echo "WARN: no GRUB strings in MBR gap"

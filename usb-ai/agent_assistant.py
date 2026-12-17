@@ -32,7 +32,7 @@ REPORT = Path("/run/sysadmin_report.json")
 HOME_DIR = Path("/home/user").resolve()
 LOCAL_BASE_URL = "http://127.0.0.1:8080/v1"
 LOCAL_HEALTH_URL = "http://127.0.0.1:8080/health"
-LLM_HTTP_TIMEOUT_S = 240.0
+LLM_HTTP_TIMEOUT_S = 2400.0
 MAX_FILE_BYTES = 300_000
 MAX_RETURN_CHARS = 8000
 SEARCH_LIMIT = 25
@@ -201,10 +201,10 @@ ASSISTANT_TOOLS = [
         "type": "function",
         "function": {
             "name": "search_files",
-            "description": "Ищет файлы по имени и содержимому (текстовые файлы) в /home/user.",
+            "description": "Search files under /home/user.",
             "parameters": {
                 "type": "object",
-                "properties": {"query": {"type": "string", "description": "строка поиска"}},
+                "properties": {"query": {"type": "string"}},
                 "required": ["query"],
             },
         },
@@ -213,10 +213,10 @@ ASSISTANT_TOOLS = [
         "type": "function",
         "function": {
             "name": "read_text_file",
-            "description": "Читает текстовый файл внутри /home/user (до 300 КБ).",
+            "description": "Read a text file under /home/user.",
             "parameters": {
                 "type": "object",
-                "properties": {"path": {"type": "string", "description": "путь к файлу (абсолютный в /home/user или относительный)"}},
+                "properties": {"path": {"type": "string"}},
                 "required": ["path"],
             },
         },
@@ -225,7 +225,7 @@ ASSISTANT_TOOLS = [
         "type": "function",
         "function": {
             "name": "get_system_hint",
-            "description": "Возвращает подсказку по системе, Wi-Fi или VPN.",
+            "description": "Get system/Wi-Fi/VPN hint.",
             "parameters": {
                 "type": "object",
                 "properties": {"topic": {"type": "string", "enum": ["system", "wifi", "vpn"]}},
@@ -255,49 +255,28 @@ def build_context() -> str:
     profile = read_json(HW_PROFILE, None) or report.get("profile") or {}
     agent = report.get("agent") or {}
     decisions = report.get("decisions") or []
-    ctx = {
-        "profile": {
-            "ram_mb": profile.get("ram_mb"),
-            "cpu": (profile.get("cpu") or {}).get("model"),
-            "cores": (profile.get("cpu") or {}).get("logical_cores"),
-            "gpu": profile.get("gpu"),
-            "gpu_virtual": profile.get("gpu_virtual"),
-            "device_type": profile.get("device_type"),
-            "screen_resolution": profile.get("screen_resolution"),
-            "internet": profile.get("internet"),
-            "missing_firmware_count": profile.get("missing_firmware_count"),
-        },
-        "ai_mode": {
-            "mode": mode.get("mode"),
-            "model": mode.get("model"),
-            "server": (mode.get("llama_server") or {}).get("status"),
-            "reason": mode.get("reason"),
-        },
-        "agent2": {
-            "decision_path": agent.get("decision_path"),
-            "llm_used": (agent.get("llm") or {}).get("used"),
-            "summary": report.get("summary"),
-            "actions": [
-                {"tool": d.get("tool"), "arguments": d.get("arguments"),
-                 "ok": (d.get("result") or {}).get("ok"), "source": d.get("source")}
-                for d in decisions
-            ][:12],
-        },
-    }
-    return json.dumps(ctx, ensure_ascii=False)
+    acts = "; ".join(
+        f"{d.get('tool')}({json.dumps(d.get('arguments'), ensure_ascii=False)})={(d.get('result') or {}).get('ok')}"
+        for d in decisions[:8]
+    )
+    return (
+        f"RAM={profile.get('ram_mb')}MB; CPU={(profile.get('cpu') or {}).get('model')}; "
+        f"device={profile.get('device_type')}; screen={profile.get('screen_resolution')}; "
+        f"AI mode={mode.get('mode')}; model={mode.get('model')}; "
+        f"Agent2 path={agent.get('decision_path')} llm={bool((agent.get('llm') or {}).get('used'))}; "
+        f"actions: {acts}"
+    )
 
 
 def assistant_system_prompt() -> str:
     return (
-        "Ты — «ИИ-Помощник» в переносной Linux-системе (Debian 13 XFCE на флешке). "
-        "Отвечай по-русски, дружелюбно и кратко. Используй контекст отчёта Агента №2. "
-        "Для поиска/чтения файлов в /home/user и подсказок по системе, Wi-Fi и VPN используй доступные инструменты. "
-        "Не выдумывай содержимое файлов — если нужно, вызови инструмент. "
-        "Контекст системы (JSON): " + build_context()
+        "Ты — ИИ-Помощник в переносной Linux (Debian 13 XFCE, флешка). Отвечай по-русски кратко и по делу. "
+        "Для поиска/чтения файлов в /home/user и подсказок system/wifi/vpn используй инструменты; не выдумывай файлы. "
+        "Контекст: " + build_context()
     )
 
 
-def run_llm_chat(client, model: str, user_message: str, max_rounds: int = 3) -> tuple[str, list[dict]]:
+def run_llm_chat(client, model: str, user_message: str, max_rounds: int = 2) -> tuple[str, list[dict]]:
     messages: list[dict] = [
         {"role": "system", "content": assistant_system_prompt()},
         {"role": "user", "content": user_message},
@@ -310,7 +289,7 @@ def run_llm_chat(client, model: str, user_message: str, max_rounds: int = 3) -> 
             tools=ASSISTANT_TOOLS,
             tool_choice="auto",
             temperature=0.2,
-            max_tokens=384,
+            max_tokens=256,
         )
         msg = resp.choices[0].message
         tool_calls = list(getattr(msg, "tool_calls", None) or [])
@@ -340,7 +319,7 @@ def run_llm_chat(client, model: str, user_message: str, max_rounds: int = 3) -> 
             messages.append({"role": "tool", "tool_call_id": tc.id, "name": name, "content": payload})
     # последний ответ без инструментов
     resp = client.chat.completions.create(
-        model=model, messages=messages, temperature=0.2, max_tokens=384,
+        model=model, messages=messages, temperature=0.2, max_tokens=256,
     )
     return (resp.choices[0].message.content or "").strip() or "Готово.", trace
 

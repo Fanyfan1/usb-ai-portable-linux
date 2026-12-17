@@ -1,0 +1,112 @@
+{
+  "date": "2026-12-17",
+  "image": {
+    "qcow2": "build/portable.qcow2",
+    "size_gib": 12,
+    "root_df": {"size": "12G", "used": "7.8G", "avail": "3.0G", "use_pct": "73%", "fs": "ext4", "device": "/dev/sda2"},
+    "efi": {"device": "/dev/sda1", "fs": "vfat", "size": "487M", "type": "ef", "bootable": true},
+    "bootx64_sha256": "e103c5d02657879f141b086ed703584d28bb9e2721b423333be085ee1b4d397b"
+  },
+  "tests": {
+    "bios_2gb": {
+      "status": "passed",
+      "qemu": "-machine pc -cpu max -m 2048",
+      "ai_mode": "fallback_rules",
+      "ram_mb": 1970,
+      "llama_server": "skipped",
+      "agent2": {"decision_path": "rules", "steps": 4, "all_ok": true},
+      "xfce_compositing": false,
+      "dpi": 96,
+      "api_status": "fallback_rules",
+      "api_chat": {"backend": null, "need_api_key": true, "reply": "честный отказ: локальная LLM не запущена, предложено поле API-ключа"},
+      "screenshot": "logs/test2g-desktop.png"
+    },
+    "bios_6gb": {
+      "status": "passed",
+      "qemu": "-machine pc -cpu max -m 6144",
+      "ai_mode": "llm_local",
+      "ram_mb": 5928,
+      "model": "qwen2.5-1.5b-instruct-q4_k_m",
+      "server": {"status": "running", "health": "200 OK", "model_loaded": true},
+      "agent2": {
+        "decision_path": "llm_function_calling",
+        "llm_used": true,
+        "llm_request_time_s": 596.94,
+        "prompt_tokens": 524,
+        "prompt_eval_s": 426.63,
+        "prompt_tok_per_s": 1.23,
+        "eval_tokens": 84,
+        "eval_s": 170.31,
+        "eval_tok_per_s": 0.49,
+        "steps": [
+          {"source": "llm", "tool": "set_power_profile", "arguments": {"mode": "balanced"}, "ok": true},
+          {"source": "llm", "tool": "set_xfce_compositor", "arguments": {"enabled": false}, "ok": true, "verified": false},
+          {"source": "llm", "tool": "set_display_dpi", "arguments": {"dpi": 96}, "ok": true, "verified": 96},
+          {"source": "llm", "tool": "check_missing_firmware", "arguments": {}, "ok": true, "missing_count": 0}
+        ]
+      },
+      "artifacts": "docs/test-results/{ai_mode,hw_profile,sysadmin_report}.json, sysadmin.log, llama-server.log",
+      "screenshot": "logs/report-ui4.png"
+    },
+    "llama_server_crash_fallback": {
+      "status": "passed",
+      "action": "kill -9 llama-server в режиме llm_local (6 ГБ)",
+      "result": {"mode_after": "fallback_rules", "server_status": "crashed", "exit_code": -9, "agent2_decision_path": "rules"}
+    },
+    "chat_agent1_6gb": {
+      "status": "passed",
+      "question": "Привет! Какое у меня железо и какой режим ИИ выбран?",
+      "mode": "llm_local",
+      "backend": "local",
+      "model": "qwen2.5-1.5b-instruct-q4_k_m",
+      "elapsed_s": 227.05,
+      "timings": {
+        "prompt_tokens_evaluated": 1,
+        "prompt_eval_s": 2.07,
+        "prompt_tokens_reused_from_kv_cache": 512,
+        "eval_tokens": 94,
+        "eval_s": 224.98,
+        "eval_tok_per_s": 0.41,
+        "note": "512 из 513 токенов промпта взяты из KV-кэша после первого запроса, отменённого по таймауту 600 с (LLM_HTTP_TIMEOUT_S увеличен до 2400 с). Без кэша оценка TCG: ~7–9 мин на промпт + ~3–4 мин на ответ."
+      },
+      "tool_trace": [],
+      "reply": "Ваше железо имеет следующие характеристики:\n- RAM: 5928 MB\n- CPU: QEMU TCG CPU version 2.5+\n- Device: desktop\n- Screen: 1280x800\n\nИИ режим, выбранный для вас, называется \"llm_local\" и используется с моделью \"qwen2.5-1.5b-instruct-q4_k_m\".",
+      "how": "Firefox в госте: http://127.0.0.1:8501/?q=<вопрос>&autorun=1; зафиксировано в журнале usb-ai-assistant (14:04:47) и llama-server.log (total time 227051.59 ms / 95 tokens)",
+      "screenshot": "logs/chat-answer.png",
+      "screenshot_wait": "logs/chat-wait.png"
+    },
+    "persistence": {
+      "status": "passed",
+      "file": "/home/user/persist-test.txt",
+      "content": "persist-test 2026-12-17 14:06",
+      "verified_after": ["poweroff + BIOS (6 ГБ)", "UEFI OVMF (4 ГБ)", "Secure Boot OVMF (4 ГБ)"]
+    },
+    "uefi": {
+      "status": "passed",
+      "firmware": "OVMF edk2-x86_64-code.fd + edk2-i386-vars.fd copy (pflash), -machine pc",
+      "efi_dir_present": true,
+      "boot_current": "Boot0001 UEFI QEMU HARDDISK (auto_created_boot_option)",
+      "ai_mode_at_4096mb": "fallback_rules (ram 3912 МБ)",
+      "persistence_file_ok": true
+    },
+    "secure_boot": {
+      "status": "passed",
+      "firmware": "OVMF edk2-x86_64-secure-code.fd + OVMF_VARS_4M.ms.fd (pflash, ключи Microsoft), -machine q35,smm=on, -global driver=cfi.pflash01,property=secure,value=on",
+      "first_attempt_pc_machine": "зависание без инициализации дисплея (нужен q35+smm=on)",
+      "setup_mode_without_keys": {"mokutil": "SecureBoot disabled / Platform is in Setup Mode"},
+      "enabled_with_ms_vars": {
+        "mokutil": "SecureBoot enabled",
+        "lockdown": "[none] integrity confidentiality (активен integrity)",
+        "dmesg": ["secureboot: Secure boot enabled", "Kernel is locked down from EFI Secure Boot", "integrity: Loaded X.509 cert 'Debian Secure Boot CA: 6ccece7e4c6c0d1f6149f3dd27dfcc5cbb419ea1'"]
+      },
+      "note": "Для теста в гостя временно установлен пакет ovmf (взят /usr/share/OVMF/OVMF_VARS_4M.ms.fd); удалить при финализации."
+    },
+    "growroot": {
+      "status": "passed",
+      "how": "копия build/portable.qcow2 → build/test-grow.qcow2, qemu-img resize 24G, загрузка BIOS 4 ГБ",
+      "result": {"lsblk_sda": "24G", "lsblk_sda2": "23,5G", "df_size": "24G", "df_available": "15G", "df_use_pct": "37%", "service": "usb-growfs.service active, Finished in ~2 s"},
+      "note": "копия test-grow.qcow2 удалена после теста"
+    },
+    "services": {"usb-ai-assistant": "active", "usb-ai-orchestrator": "active", "systemctl_failed": "нет"}
+  }
+}

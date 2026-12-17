@@ -9,8 +9,13 @@ echo "--- sfdisk"; sfdisk -l /dev/sda
 echo "--- df"; df -hT
 echo "--- boot/efi"; ls -la /boot/efi 2>/dev/null || true
 
-echo "=== [2] Clean apt sources (drop cdrom entries) ==="
-sed -i '/^deb cdrom:/d' /etc/apt/sources.list 2>/dev/null || true
+echo "=== [1b] Hostname portable ==="
+hostnamectl set-hostname portable || true
+sed -i -E 's/\bdebian\b/portable/g' /etc/hosts || true
+echo "--- hostname: \LenovoLegion7"; cat /etc/hosts
+
+echo "=== [2] Clean apt sources (drop cdrom and deb-src entries) ==="
+sed -i -E '/^deb cdrom:/d; /^deb-src /d' /etc/apt/sources.list 2>/dev/null || true
 ls -la /etc/apt/sources.list.d/ || true
 cat /etc/apt/sources.list 2>/dev/null || true
 for f in /etc/apt/sources.list.d/*.sources; do [ -f "$f" ] && { echo "--- $f"; cat "$f"; }; done
@@ -19,7 +24,7 @@ echo "=== [3] apt update ==="
 apt-get update
 
 echo "=== [4] Install packages ==="
-WANTED="libreoffice libreoffice-gtk3 libreoffice-l10n-ru libreoffice-help-ru hunspell-ru hyphen-ru mythes-ru \
+WANTED="task-xfce-desktop lightdm lightdm-gtk-greeter libreoffice libreoffice-gtk3 libreoffice-l10n-ru libreoffice-help-ru hunspell-ru hyphen-ru mythes-ru \
 firefox-esr firefox-esr-l10n-ru \
 firmware-linux firmware-iwlwifi firmware-realtek firmware-atheros firmware-brcm80211 firmware-misc-nonfree firmware-sof-signed \
 firmware-amd-graphics firmware-intel-graphics firmware-intel-misc firmware-mediatek intel-microcode amd64-microcode \
@@ -34,11 +39,20 @@ mokutil efibootmgr grub-pc-bin"
 OK=""
 SKIP=""
 for p in $WANTED; do
-  if apt-cache show "$p" >/dev/null 2>&1; then OK="$OK $p"; else SKIP="$SKIP $p"; fi
+  if apt-cache show "$p" >/dev/null 2>&1 && ! apt-cache policy "$p" 2>/dev/null | grep -q 'Candidate: (none)'; then OK="$OK $p"; else SKIP="$SKIP $p"; fi
 done
 echo "Will install:$OK"
 echo "Not found in repo (skipped):$SKIP"
 apt-get install -y $OK
+apt-get clean
+
+echo "=== [4b] Ensure LightDM + XFCE is the default session ==="
+if dpkg -s gdm3 >/dev/null 2>&1; then DEBIAN_FRONTEND=noninteractive apt-get purge -y gdm3 || true; fi
+rm -f /etc/systemd/system/display-manager.service
+echo /usr/sbin/lightdm > /etc/X11/default-display-manager
+systemctl enable lightdm
+mkdir -p /etc/lightdm/lightdm.conf.d
+printf '[Seat:*]\nuser-session=xfce\n' > /etc/lightdm/lightdm.conf.d/40-portable-session.conf
 
 echo "=== [5] Locale + keyboard ==="
 grep -q '^ru_RU.UTF-8 UTF-8' /etc/locale.gen || echo 'ru_RU.UTF-8 UTF-8' >> /etc/locale.gen
@@ -77,6 +91,8 @@ echo "--- before"; cat /etc/fstab
 sed -i -E 's|^(UUID=[^[:space:]]+[[:space:]]+/[[:space:]]+ext4[[:space:]]+)[^[:space:]]+|\1defaults,noatime,commit=60|' /etc/fstab
 # add noatime to vfat ESP if not present
 sed -i -E 's|^(UUID=[^[:space:]]+-[^[:space:]]+[[:space:]]+/boot/efi[[:space:]]+vfat[[:space:]]+)([^[:space:]]+)|\1\2,noatime|' /etc/fstab
+# drop leftover cdrom entry from installer
+sed -i -E '/\/media\/cdrom0/d; /dev\/sr0/d' /etc/fstab
 grep -q '[[:space:]]/tmp[[:space:]]' /etc/fstab || printf 'tmpfs\t/tmp\ttmpfs\tdefaults,noatime,mode=1777,size=1G\t0\t0\n' >> /etc/fstab
 echo "--- after"; cat /etc/fstab
 mount -o remount,noatime,commit=60 / || true
@@ -126,6 +142,25 @@ ls -la /etc/resolv.conf; cat /etc/resolv.conf
 echo "=== [11] Growroot initramfs check ==="
 dpkg -l cloud-initramfs-growroot | tail -n 1 || true
 lsinitramfs /boot/initrd.img-$(uname -r) | grep -i grow || echo "growroot not found in initrd!"
+
+echo "=== [11b] Auto-resize root filesystem after growpart ==="
+cat > /etc/systemd/system/usb-growfs.service <<'EOF'
+[Unit]
+Description=Expand root ext4 filesystem to fill partition (USB-AI OS)
+After=local-fs.target
+Before=usb-ai-orchestrator.service graphical.target
+ConditionPathExists=/usr/sbin/resize2fs
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'dev=$(findmnt -n -o SOURCE /); [ -n "$dev" ] && resize2fs "$dev" >/dev/null 2>&1 || true'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload
+systemctl enable usb-growfs.service
 
 echo "=== [12] Update initramfs + grub ==="
 update-initramfs -u -k all
